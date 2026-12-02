@@ -144,7 +144,13 @@ unsafe extern "C" fn label_detour(
    // SAFETY: forwards the setter's own arguments.
    let item = unsafe { orig(out, item, name) };
    RENDERS.fetch_add(1, Ordering::Relaxed);
-   if !CHANNELS.active() || item.is_null() || frame.is_null() {
+   let capture = {
+      #[cfg(windows)]
+      { crate::channel_sidebar_rows::capturing() }
+      #[cfg(not(windows))]
+      { false }
+   };
+   if (!CHANNELS.active() && !capture) || item.is_null() || frame.is_null() {
       return item;
    }
    // SAFETY: `frame` is the row's `rbp`, which the decoded slot holding the
@@ -157,6 +163,10 @@ unsafe extern "C" fn label_detour(
    };
    if channel_id < MIN_SNOWFLAKE {
       return item;
+   }
+   #[cfg(windows)]
+   if capture {
+      crate::channel_sidebar_rows::record(channel_id);
    }
    if let Some((start, end)) = pieces_for(channel_id) {
       // SAFETY: the setter just stored the label's `AnyElement` at the
